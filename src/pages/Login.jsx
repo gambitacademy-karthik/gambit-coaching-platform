@@ -27,9 +27,15 @@ export default function Login() {
     }
   }
 
-  function fillDemo() {
+  function fillDemoCoach() {
     setEmail('coach@gambitchessacademy.com')
     setPassword('gambit1234')
+    setError('')
+  }
+
+  function fillDemoStudent() {
+    setEmail('gambit_1')
+    setPassword('gambit@123')
     setError('')
   }
 
@@ -66,11 +72,11 @@ export default function Login() {
         </div>
         <form onSubmit={handleSubmit} className="login-form">
           <label className="field">
-            <span>Email address</span>
+            <span>Email or username</span>
             <input
-              type="email"
+              type="text"
               autoComplete="username"
-              placeholder="coach@gambitchessacademy.com"
+              placeholder="Email (coach) or username (student)"
               value={email}
               onChange={(event) => setEmail(event.target.value)}
               required
@@ -110,9 +116,12 @@ export default function Login() {
           <div className="demo-hint">
             <Icon name="info" size={16} />
             <div>
-              <strong>Demo mode</strong>
-              <p>No backend is connected yet. Any valid email with a 4+ character password signs in locally.</p>
-              <button type="button" className="text-link" onClick={fillDemo}>Use demo coach credentials</button>
+              <strong>Demo mode · coach &amp; student sign-in</strong>
+              <p>Coach: any valid email + 4+ character password. Student: username (e.g. gambit_1) + initial password.</p>
+              <span className="demo-links">
+                <button type="button" className="text-link" onClick={fillDemoCoach}>Use demo coach credentials</button>
+                <button type="button" className="text-link" onClick={fillDemoStudent}>Use demo student credentials</button>
+              </span>
             </div>
           </div>
         )}

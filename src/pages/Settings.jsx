@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useAuth, useData, useToast } from '../lib/store.jsx'
-import { initials, LEVEL_META, LEVELS } from '../lib/data.js'
+import { INITIAL_STUDENT_PASSWORD, initials, LEVEL_META, LEVELS } from '../lib/data.js'
 import Icon from '../components/Icons.jsx'
 
 function LockSwitch({ locked, onChange, label }) {
@@ -21,6 +21,7 @@ export default function Settings() {
   const [levelFilter, setLevelFilter] = useState('All')
   const [editing, setEditing] = useState(null)
   const [form, setForm] = useState(null)
+  const [revealPassword, setRevealPassword] = useState(false)
 
   const visible = useMemo(() => {
     const search = query.trim().toLowerCase()
@@ -105,6 +106,10 @@ export default function Settings() {
           <div>
             <h2>Student demographics</h2>
             <p className="muted small">Restrict changes so student records stay accurate. Locked students can only be edited after you unlock them here.</p>
+            <p className="muted small student-logins-note">
+              Students sign in on the same login page with their username (e.g. <code>@{students[0]?.username || 'gambit_1'}</code>). Initial password for all accounts:{' '}
+              {revealPassword ? <strong>{INITIAL_STUDENT_PASSWORD}</strong> : <button type="button" className="text-link" onClick={() => setRevealPassword(true)}>Click to Reveal</button>}
+            </p>
           </div>
           <button type="button" className="btn btn-outline btn-sm" onClick={() => toggleAll(!allLocked)}>
             <Icon name={allLocked ? 'unlock' : 'lock'} size={15} /> {allLocked ? 'Unlock all' : 'Lock all'}
@@ -137,7 +142,7 @@ export default function Settings() {
                     <td>
                       <span className="person-cell">
                         <span className="avatar sm" style={{ background: meta.soft, color: meta.color }}>{initials(student)}</span>
-                        <span><strong>{student.firstName} {student.lastName}</strong><small className="muted block">{student.email}</small></span>
+                        <span><strong>{student.firstName} {student.lastName}</strong><small className="muted block">@{student.username} · {student.email}</small></span>
                       </span>
                     </td>
                     <td><span className="level-pill" style={{ background: meta.soft, color: meta.color }}>{student.level}</span></td>
@@ -217,6 +222,7 @@ export default function Settings() {
                 <label className="field"><span>Parent phone</span><input type="tel" value={form.parentPhone} onChange={(event) => setForm((current) => ({ ...current, parentPhone: event.target.value }))} /></label>
               </div>
               <label className="field"><span>Email</span><input type="email" value={form.email} onChange={(event) => setForm((current) => ({ ...current, email: event.target.value }))} /></label>
+              <label className="field"><span>Student login username</span><input type="text" value={editing.username || ''} disabled /></label>
               <div className="form-actions">
                 <button type="button" className="btn btn-ghost" onClick={() => { setEditing(null); setForm(null) }}>Cancel</button>
                 <button type="submit" className="btn btn-primary"><Icon name="check" size={16} /> Save changes</button>

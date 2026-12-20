@@ -4,7 +4,7 @@ function safeRoom(value) {
   return String(value || 'Gambit-Classroom').replace(/[^a-zA-Z0-9-]/g, '-')
 }
 
-export default function JitsiPanel({ classroomId, level, locked, onToggleLock }) {
+export default function JitsiPanel({ classroomId, level, locked, onToggleLock, canControl = true }) {
   const room = safeRoom(`GambitAcademy-${classroomId}-${level}`)
   const url = `https://meet.jit.si/${room}#config.prejoinPageEnabled=false&config.startWithAudioMuted=true&config.startWithVideoMuted=true&config.disableDeepLinking=true`
 
@@ -16,24 +16,30 @@ export default function JitsiPanel({ classroomId, level, locked, onToggleLock })
           <Icon name="video" size={16} />
           <span>Jitsi Meet · {level}</span>
         </div>
-        <div className="view-toggle" role="group" aria-label="Video view mode">
-          <button
-            type="button"
-            className={!locked ? 'active' : ''}
-            onClick={() => locked && onToggleLock(false)}
-            aria-pressed={!locked}
-          >
-            <Icon name="eye" size={14} /> Coach View
-          </button>
-          <button
-            type="button"
-            className={locked ? 'active locked' : ''}
-            onClick={() => !locked && onToggleLock(true)}
-            aria-pressed={locked}
-          >
-            <Icon name="lock" size={14} /> Student Locked
-          </button>
-        </div>
+        {canControl ? (
+          <div className="view-toggle" role="group" aria-label="Video view mode">
+            <button
+              type="button"
+              className={!locked ? 'active' : ''}
+              onClick={() => locked && onToggleLock(false)}
+              aria-pressed={!locked}
+            >
+              <Icon name="eye" size={14} /> Coach View
+            </button>
+            <button
+              type="button"
+              className={locked ? 'active locked' : ''}
+              onClick={() => !locked && onToggleLock(true)}
+              aria-pressed={locked}
+            >
+              <Icon name="lock" size={14} /> Student Locked
+            </button>
+          </div>
+        ) : (
+          <span className={`student-video-state ${locked ? 'locked' : ''}`}>
+            <Icon name={locked ? 'lock' : 'eye'} size={13} /> {locked ? 'Locked by coach' : 'Live for students'}
+          </span>
+        )}
       </div>
 
       <div className={`video-frame-wrap ${locked ? 'video-locked' : ''}`}>

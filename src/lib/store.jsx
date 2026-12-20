@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { createSeedState, LEVELS, loadState, saveState, SESSION_KEY, STORAGE_KEY } from './data.js'
+import { createSeedState, INITIAL_STUDENT_PASSWORD, LEVELS, loadState, saveState, SESSION_KEY, STORAGE_KEY } from './data.js'
 import { isSupabaseConfigured, supabase } from './supabase.js'
 
 const AuthContext = createContext(null)
@@ -44,7 +44,7 @@ function readStoredSession() {
     const raw = localStorage.getItem(SESSION_KEY)
     if (!raw) return null
     const parsed = JSON.parse(raw)
-    if (parsed && parsed.email) return parsed
+    if (parsed && (parsed.role === 'student' || parsed.role === 'coach') && parsed.name) return parsed
   } catch {
     /* ignore corrupt session */
   }
@@ -53,8 +53,12 @@ function readStoredSession() {
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
+function titleCaseEmail(email) {
+  return email.split('@')[0].replace(/[._-]/g, ' ').replace(/\b\w/g, (char) => char.toUpperCase())
+}
+
 export function AppProviders({ children }) {
-  const [coach, setCoach] = useState(readStoredSession)
+  const [session, setSession] = useState(readStoredSession)
   const [authLoading, setAuthLoading] = useState(isSupabaseConfigured)
   const [state, setState] = useState(loadState)
   const [toasts, setToasts] = useState([])
@@ -67,16 +71,18 @@ export function AppProviders({ children }) {
   useEffect(() => {
     if (!isSupabaseConfigured || !supabase) return undefined
     let active = true
+    const applySupabaseSession = (supabaseSession) => {
+      const user = supabaseSession?.user
+      setSession(user ? { role: 'coach', name: user.user_metadata?.full_name || user.email?.split('@')[0] || 'Coach', email: user.email || '' } : null)
+    }
     supabase.auth.getSession().then(({ data }) => {
       if (!active) return
-      const user = data.session?.user
-      setCoach(user ? { name: user.user_metadata?.full_name || user.email?.split('@')[0] || 'Coach', email: user.email || '' } : null)
+      applySupabaseSession(data.session)
       setAuthLoading(false)
     })
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, supabaseSession) => {
       if (!active) return
-      const user = session?.user
-      setCoach(user ? { name: user.user_metadata?.full_name || user.email?.split('@')[0] || 'Coach', email: user.email || '' } : null)
+      applySupabaseSession(supabaseSession)
       setAuthLoading(false)
     })
     return () => {
@@ -93,32 +99,60 @@ export function AppProviders({ children }) {
     }, 3600)
   }, [])
 
-  const login = useCallback(async (email, password) => {
-    const cleanEmail = String(email || '').trim().toLowerCase()
-    if (!EMAIL_RE.test(cleanEmail)) return 'Enter a valid email address.'
+  const login = useCallback(async (identifier, password) => {
+    const rawIdentifier = String(identifier || '').trim()
+    const cleanIdentifier = rawIdentifier.toLowerCase()
+    if (!rawIdentifier) return 'Enter your email or student username.'
     if (!password || password.length < 4) return 'Password must be at least 4 characters.'
 
     if (isSupabaseConfigured && supabase) {
-      const { data, error } = await supabase.auth.signInWithPassword({ email: cleanEmail, password })
+      if (!EMAIL_RE.test(cleanIdentifier)) return 'Enter the email address linked to your account.'
+      const { data, error } = await supabase.auth.signInWithPassword({ email: cleanIdentifier, password })
       if (error) return error.message || 'Unable to sign in.'
       const user = data.session?.user
-      const nextCoach = { name: user?.user_metadata?.full_name || cleanEmail.split('@')[0], email: cleanEmail }
-      setCoach(nextCoach)
+      setSession({ role: 'coach', name: user?.user_metadata?.full_name || titleCaseEmail(cleanIdentifier), email: cleanIdentifier })
       return ''
     }
 
+    const matchedStudent = state.students.find(
+      (student) => student.username?.toLowerCase() === cleanIdentifier || student.email?.toLowerCase() === cleanIdentifier,
+    )
+    if (matchedStudent) {
+      if (password !== (matchedStudent.password || INITIAL_STUDENT_PASSWORD)) {
+        return 'Incorrect password for this student account.'
+      }
+      const nextSession = {
+        role: 'student',
+        name: `${matchedStudent.firstName} ${matchedStudent.lastName}`,
+        email: matchedStudent.email,
+        studentId: matchedStudent.id,
+      }
+      try {
+        localStorage.setItem(SESSION_KEY, JSON.stringify(nextSession))
+      } catch {
+        /* ignore storage errors */
+      }
+      setSession(nextSession)
+      return ''
+    }
+
+    if (!EMAIL_RE.test(cleanIdentifier)) {
+      return 'Enter a valid coach email, or a student username such as gambit_1.'
+    }
+
     const nextCoach = {
-      name: cleanEmail === 'coach@gambitchessacademy.com' ? 'Coach Karthik' : cleanEmail.split('@')[0].replace(/[._-]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
-      email: cleanEmail,
+      role: 'coach',
+      name: cleanIdentifier === 'coach@gambitchessacademy.com' ? 'Coach Karthik' : titleCaseEmail(cleanIdentifier),
+      email: cleanIdentifier,
     }
     try {
       localStorage.setItem(SESSION_KEY, JSON.stringify(nextCoach))
     } catch {
       /* ignore storage errors */
     }
-    setCoach(nextCoach)
+    setSession(nextCoach)
     return ''
-  }, [])
+  }, [state.students])
 
   const logout = useCallback(async () => {
     if (isSupabaseConfigured && supabase) {
@@ -129,7 +163,7 @@ export function AppProviders({ children }) {
     } catch {
       /* ignore storage errors */
     }
-    setCoach(null)
+    setSession(null)
     navigate('/login')
   }, [])
 
@@ -213,13 +247,13 @@ export function AppProviders({ children }) {
   }, [])
 
   const addNote = useCallback((classroomId, text) => {
-    const note = { id: `note-${Date.now().toString(36)}`, author: coach?.name || 'Coach', text: String(text || '').trim(), at: new Date().toISOString() }
+    const note = { id: `note-${Date.now().toString(36)}`, author: session?.name || 'Coach', text: String(text || '').trim(), at: new Date().toISOString() }
     if (!note.text) return
     setState((current) => ({
       ...current,
       classrooms: current.classrooms.map((item) => (item.id === classroomId ? { ...item, notes: [...(item.notes || []), note] } : item)),
     }))
-  }, [coach])
+  }, [session])
 
   const addMaterial = useCallback((classroomId, material) => {
     const next = {
@@ -262,7 +296,22 @@ export function AppProviders({ children }) {
     setState(createSeedState())
   }, [])
 
-  const authValue = useMemo(() => ({ coach, isAuthenticated: Boolean(coach), authLoading, login, logout }), [coach, authLoading, login, logout])
+  const coach = session?.role === 'coach' ? session : null
+  const student = session?.role === 'student'
+    ? state.students.find((item) => item.id === session.studentId) || null
+    : null
+  const role = session?.role || null
+
+  const authValue = useMemo(() => ({
+    session,
+    role,
+    coach,
+    student,
+    isAuthenticated: Boolean(session && (role === 'coach' || student)),
+    authLoading,
+    login,
+    logout,
+  }), [session, role, coach, student, authLoading, login, logout])
   const dataValue = useMemo(() => ({
     state,
     students: state.students,

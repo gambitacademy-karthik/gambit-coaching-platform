@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
-import { navigate, useData, useToast } from '../lib/store.jsx'
-import { formatTimeAgo, initials, LEVEL_META, LEVELS } from '../lib/data.js'
+import { navigate, useAuth, useData, useToast } from '../lib/store.jsx'
+import { downloadTextFile, formatTimeAgo, initials, LEVEL_META, LEVELS } from '../lib/data.js'
 import Icon from '../components/Icons.jsx'
 import ChessBoardPanel from '../components/ChessBoardPanel.jsx'
 import JitsiPanel from '../components/JitsiPanel.jsx'
@@ -47,35 +47,41 @@ const POLL_OPTIONS = ['Nf3', 'd4', 'Bc4', 'Qh5']
 const SEED_VOTES = { Nf3: 7, d4: 5, Bc4: 3, Qh5: 2 }
 
 export default function LiveClassroom({ classroomId }) {
+  const { role, student } = useAuth()
   const { classrooms, students, waitingRoom, admitStudent, addNote } = useData()
   const notify = useToast()
   const classroom = classrooms.find((item) => item.id === classroomId)
+  const isStudent = role === 'student'
 
-  const [level, setLevel] = useState('Beginner')
+  const [level, setLevel] = useState(() => (isStudent ? student?.level || 'Beginner' : 'Beginner'))
   const [locked, setLocked] = useState(false)
+  const [videoStarted, setVideoStarted] = useState(false)
+  const [videoSize, setVideoSize] = useState('normal')
+  const [movesVisible, setMovesVisible] = useState(true)
+  const [boardExpanded, setBoardExpanded] = useState(false)
   const [activeTab, setActiveTab] = useState('moves')
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [drawerTab, setDrawerTab] = useState('References')
   const [loadRequest, setLoadRequest] = useState(null)
-  const [moves, setMoves] = useState([])
+  const [boardState, setBoardState] = useState({ fen: '', pgn: '', startFen: '', history: [] })
   const [chat, setChat] = useState(SEED_CHAT)
   const [chatDraft, setChatDraft] = useState('')
   const [poll, setPoll] = useState({ voted: null, votes: SEED_VOTES })
   const [noteDraft, setNoteDraft] = useState('')
 
-  const handleHistory = useCallback((nextMoves) => setMoves(nextMoves), [])
-  const studentById = useMemo(() => Object.fromEntries(students.map((student) => [student.id, student])), [students])
+  const handleBoardState = useCallback((nextState) => setBoardState(nextState), [])
+  const studentById = useMemo(() => Object.fromEntries(students.map((item) => [item.id, item])), [students])
 
-  if (!classroom) {
+  if (!classroom || (isStudent && !classroom.attendance?.[student?.id])) {
     return (
       <div className="page">
-        <button type="button" className="back-link" onClick={() => navigate('/')}>
-          <Icon name="chevronLeft" size={16} /> Back to classrooms
+        <button type="button" className="back-link" onClick={() => navigate(isStudent ? '/student' : '/')}>
+          <Icon name="chevronLeft" size={16} /> Back
         </button>
         <div className="empty-state card">
           <Icon name="calendar" size={26} />
-          <strong>Live classroom not found</strong>
-          <p>Return to the dashboard and pick a classroom.</p>
+          <strong>{classroom ? 'You are not enrolled in this classroom' : 'Live classroom not found'}</strong>
+          <p>Return to your classroom list and choose a class assigned to you.</p>
         </div>
       </div>
     )
@@ -83,25 +89,66 @@ export default function LiveClassroom({ classroomId }) {
 
   const levelMeta = LEVEL_META[level]
   const session = classroom.sessions[level]
-  const levelStudentIds = session.studentIds
-  const levelStudents = levelStudentIds.map((id) => studentById[id]).filter(Boolean)
-
+  const levelStudents = session.studentIds.map((id) => studentById[id]).filter(Boolean)
   const attendanceRows = Object.values(classroom.attendance || {})
     .filter((row) => row.level === level && studentById[row.studentId])
     .map((row) => ({ ...row, student: studentById[row.studentId] }))
-
   const leaderboard = [...attendanceRows].filter((row) => row.attended).sort((a, b) => b.games - a.games || b.minutes - a.minutes)
 
   const movePairs = []
-  for (let index = 0; index < moves.length; index += 2) {
-    movePairs.push({ number: index / 2 + 1, white: moves[index], black: moves[index + 1] || null })
+  for (let index = 0; index < (boardState.history?.length || 0); index += 2) {
+    movePairs.push({ number: index / 2 + 1, white: boardState.history[index], black: boardState.history[index + 1] || null })
   }
 
   const pollTotal = Object.values(poll.votes).reduce((sum, value) => sum + value, 0) || 1
+  const roomName = `GambitAcademy-${classroom.id}-${level}`.replace(/[^a-zA-Z0-9-]/g, '-')
+  const visibleTabs = ROOM_TABS.filter((tab) => !isStudent || !['notes', 'engine'].includes(tab.id))
+  const effectiveTab = visibleTabs.some((tab) => tab.id === activeTab) ? activeTab : 'moves'
+
+  function handleExit() {
+    navigate(isStudent ? '/student' : '/')
+  }
 
   function handleToggleLock(nextLocked) {
     setLocked(nextLocked)
     notify(nextLocked ? 'Student view locked — students can no longer see or hear the video.' : 'Coach View restored — students can see and hear the video again.', nextLocked ? 'info' : 'success')
+  }
+
+  function handlePopout() {
+    window.open(`https://meet.jit.si/${roomName}`, '_blank', 'noopener,noreferrer')
+  }
+
+  function handleStartVideo() {
+    setVideoStarted(true)
+    notify('Video call started.', 'success')
+  }
+
+  function handleTool(action) {
+    if (action === 'analyze') {
+      setActiveTab('engine')
+      return
+    }
+    if (action === 'expand') {
+      setBoardExpanded((value) => !value)
+      return
+    }
+    if (action === 'drawer') {
+      setDrawerOpen(true)
+      return
+    }
+    if (action === 'reaction') {
+      setChat((current) => [...current, { id: `c-${Date.now()}`, author: 'Coach', role: 'coach', text: '👏 Great work, everyone!', at: new Date().toISOString() }])
+      setActiveTab('chat')
+      notify('Reaction sent to the classroom chat.', 'success')
+      return
+    }
+    if (action === 'video') {
+      setVideoStarted(true)
+      return
+    }
+    if (action === 'stop') {
+      setActiveTab('moves')
+    }
   }
 
   function handleLoadPosition(item) {
@@ -113,7 +160,16 @@ export default function LiveClassroom({ classroomId }) {
     event.preventDefault()
     const text = chatDraft.trim()
     if (!text) return
-    setChat((current) => [...current, { id: `c-${Date.now()}`, author: 'Coach', role: 'coach', text, at: new Date().toISOString() }])
+    setChat((current) => [
+      ...current,
+      {
+        id: `c-${Date.now()}`,
+        author: isStudent ? `${student?.firstName || 'Student'}` : 'Coach',
+        role: isStudent ? 'student' : 'coach',
+        text,
+        at: new Date().toISOString(),
+      },
+    ])
     setChatDraft('')
   }
 
@@ -124,10 +180,10 @@ export default function LiveClassroom({ classroomId }) {
   }
 
   function handleAdmit(entry) {
-    const student = studentById[entry.studentId]
+    const target = studentById[entry.studentId]
     const result = admitStudent(entry.studentId, level)
     if (!result) notify('No live classroom available.', 'error')
-    else notify(`${student?.firstName || 'Student'} admitted to the ${level} session.`, 'success')
+    else notify(`${target?.firstName || 'Student'} admitted to the ${level} session.`, 'success')
   }
 
   function handleAddNote(event) {
@@ -138,18 +194,27 @@ export default function LiveClassroom({ classroomId }) {
     notify('Note saved.', 'success')
   }
 
+  function handleDownloadPgn() {
+    if (!boardState.history?.length) {
+      notify('No moves to download yet.', 'info')
+      return
+    }
+    const safeTitle = classroom.title.replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '') || 'classroom'
+    downloadTextFile(`${safeTitle}-${level}.pgn`, boardState.pgn, 'application/x-chess-pgn;charset=utf-8')
+    notify('PGN downloaded.', 'success')
+  }
+
   return (
-    <div className="live-page">
-      <header className="live-topbar">
-        <div className="live-topbar-left">
-          <button type="button" className="back-link light" onClick={() => navigate(`/classrooms/${classroom.id}`)}>
-            <Icon name="chevronLeft" size={16} /> Classroom details
-          </button>
-          <div className="live-title">
-            <h1>{classroom.title}</h1>
-            <span className="status-badge live"><span className="pulse-dot" /> Live classroom</span>
-          </div>
+    <div className="live-page classroom-page">
+      <header className="classroom-topbar">
+        <div className="classroom-title-wrap">
+          <h1>{classroom.title}</h1>
+          <span className="status-badge live"><span className="pulse-dot" /> Live</span>
         </div>
+        <button type="button" className="exit-classroom-btn" onClick={handleExit}>Exit Classroom</button>
+      </header>
+
+      <div className="classroom-levelbar">
         <div className="level-tabs" role="tablist" aria-label="Level sessions">
           {LEVELS.map((item) => {
             const meta = LEVEL_META[item]
@@ -169,57 +234,94 @@ export default function LiveClassroom({ classroomId }) {
             )
           })}
         </div>
-        <div className="live-topbar-actions">
-          <button type="button" className="btn btn-ghost-dark btn-sm" onClick={() => setDrawerOpen(true)}>
-            <Icon name="folder" size={15} /> Load games / positions
-          </button>
-          <button type="button" className="btn btn-outline-light btn-sm" onClick={() => navigate('/')}>
-            Exit room
-          </button>
-        </div>
-      </header>
+        <span className="levelbar-note muted small">
+          {isStudent ? `You are in the ${level} session` : `${levelStudents.length} student${levelStudents.length === 1 ? '' : 's'} in ${level} · ${session.durationMin} min`}
+        </span>
+      </div>
 
-      <div className="live-layout">
-        <div className="live-main">
+      <div className={`classroom-layout ${boardExpanded ? 'board-expanded' : ''}`}>
+        <div className="classroom-main">
           <ChessBoardPanel
             level={level}
             loadRequest={loadRequest}
             onNotice={notify}
-            onHistoryChange={handleHistory}
+            onStateChange={handleBoardState}
+            onTool={handleTool}
+            interactive={!isStudent}
+            showTools={!isStudent}
+            expanded={boardExpanded}
           />
+          {isStudent && (
+            <p className="student-board-note"><Icon name="info" size={14} /> You are viewing your coach’s board. Use the playback buttons to review moves.</p>
+          )}
         </div>
 
-        <div className="live-side">
-          <JitsiPanel classroomId={classroom.id} level={level} locked={locked} onToggleLock={handleToggleLock} />
+        <aside className="classroom-side">
+          <section className="classroom-side-card video-card">
+            <div className="video-topline">
+              <div className="video-topline-btns">
+                <button type="button" className="mini-outline-btn" onClick={handlePopout}>Popout</button>
+                <button type="button" className="mini-outline-btn" onClick={() => setVideoSize((value) => (value === 'normal' ? 'large' : 'normal'))}>
+                  {videoSize === 'normal' ? 'Size' : 'Shrink'}
+                </button>
+              </div>
+              <button type="button" className="load-link-btn" onClick={() => setDrawerOpen(true)}>
+                <Icon name="chevronLeft" size={14} /> Load Games/Positions
+              </button>
+            </div>
 
-          <section className="room-tabs-panel" aria-label="Classroom tools">
+            <div className={`video-stage ${videoSize} ${videoStarted ? 'started' : ''}`}>
+              {videoStarted ? (
+                <JitsiPanel
+                  classroomId={classroom.id}
+                  level={level}
+                  locked={locked}
+                  onToggleLock={handleToggleLock}
+                  canControl={!isStudent}
+                />
+              ) : (
+                <div className="video-placeholder">
+                  <button type="button" className="start-video-btn" onClick={handleStartVideo}>
+                    <Icon name="video" size={15} /> Start video call
+                  </button>
+                  <p className="muted small">
+                    {isStudent ? 'Your coach will start the video call when class begins.' : 'Students cannot see or hear the room until the call starts.'}
+                  </p>
+                </div>
+              )}
+            </div>
+          </section>
+
+          <section className="classroom-side-card room-panel" aria-label="Classroom tools">
             <div className="room-tabs" role="tablist">
-              {ROOM_TABS.map((tab) => (
+              {visibleTabs.map((tab) => (
                 <button
                   key={tab.id}
                   type="button"
                   role="tab"
-                  aria-selected={activeTab === tab.id}
-                  className={activeTab === tab.id ? 'active' : ''}
+                  aria-selected={effectiveTab === tab.id}
+                  className={effectiveTab === tab.id ? 'active' : ''}
                   onClick={() => setActiveTab(tab.id)}
                 >
-                  <Icon name={tab.icon} size={15} /> <span>{tab.label}</span>
+                  {tab.label}
                 </button>
               ))}
             </div>
 
             <div className="room-tab-body">
-              {activeTab === 'moves' && (
+              {effectiveTab === 'moves' && (
                 <div className="moves-panel">
-                  {movePairs.length === 0 ? (
-                    <p className="muted small">No moves yet. Click a piece on the board to start playing.</p>
+                  {!movesVisible ? (
+                    <p className="muted small">Moves are hidden from participants.</p>
+                  ) : movePairs.length === 0 ? (
+                    <p className="muted small">No moves yet. {isStudent ? 'Watch the board as your coach plays.' : 'Click a piece on the board to start playing.'}</p>
                   ) : (
                     <ol className="move-list">
                       {movePairs.map((pair) => (
                         <li key={pair.number}>
                           <span className="move-num">{pair.number}.</span>
-                          <span className={`move-san ${pair.white === moves[moves.length - 1] ? 'latest' : ''}`}>{pair.white.san}</span>
-                          <span className={`move-san ${pair.black && pair.black === moves[moves.length - 1] ? 'latest' : ''}`}>{pair.black?.san || ''}</span>
+                          <span className="move-san">{pair.white?.san || ''}</span>
+                          <span className="move-san">{pair.black?.san || ''}</span>
                         </li>
                       ))}
                     </ol>
@@ -227,7 +329,7 @@ export default function LiveClassroom({ classroomId }) {
                 </div>
               )}
 
-              {activeTab === 'chat' && (
+              {effectiveTab === 'chat' && (
                 <div className="chat-panel">
                   <div className="chat-messages">
                     {chat.map((message) => (
@@ -239,12 +341,12 @@ export default function LiveClassroom({ classroomId }) {
                   </div>
                   <form className="chat-form" onSubmit={handleSendChat}>
                     <input type="text" placeholder="Message the classroom…" value={chatDraft} onChange={(event) => setChatDraft(event.target.value)} aria-label="Chat message" />
-                    <button type="submit" className="btn btn-primary btn-sm" aria-label="Send message"><Icon name="send" size={15} /></button>
+                    <button type="submit" className="chat-send-btn" aria-label="Send message"><Icon name="send" size={15} /></button>
                   </form>
                 </div>
               )}
 
-              {activeTab === 'leaderboard' && (
+              {effectiveTab === 'leaderboard' && (
                 <ul className="mini-list">
                   {leaderboard.length === 0 && <li className="muted small">No games recorded in this session yet.</li>}
                   {leaderboard.map((row, index) => (
@@ -258,17 +360,17 @@ export default function LiveClassroom({ classroomId }) {
                 </ul>
               )}
 
-              {activeTab === 'participants' && (
+              {effectiveTab === 'participants' && (
                 <div className="participants-panel">
                   <div className="subsection-head"><strong>{level} participants</strong><span className="muted small">{levelStudents.length} enrolled</span></div>
                   <ul className="mini-list">
-                    {levelStudents.map((student) => {
-                      const row = classroom.attendance?.[student.id]
+                    {levelStudents.map((participant) => {
+                      const row = classroom.attendance?.[participant.id]
                       return (
-                        <li key={student.id} className="mini-row">
+                        <li key={participant.id} className="mini-row">
                           <span className={`online-dot ${row?.attended ? 'on' : ''}`} />
-                          <span className="avatar xs" style={{ background: levelMeta.soft, color: levelMeta.color }}>{initials(student)}</span>
-                          <span className="mini-name">{student.firstName} {student.lastName}</span>
+                          <span className="avatar xs" style={{ background: levelMeta.soft, color: levelMeta.color }}>{initials(participant)}</span>
+                          <span className="mini-name">{participant.firstName} {participant.lastName}{participant.id === student?.id ? ' (you)' : ''}</span>
                           <span className="mini-stat">{row?.attended ? 'In class' : 'Invited'}</span>
                         </li>
                       )
@@ -276,26 +378,30 @@ export default function LiveClassroom({ classroomId }) {
                     {levelStudents.length === 0 && <li className="muted small">No students enrolled in this level yet.</li>}
                   </ul>
 
-                  <div className="subsection-head waiting-subhead"><strong><span className="pulse-dot" /> Waiting room</strong><span className="muted small">{waitingRoom.length} queued</span></div>
-                  <ul className="mini-list">
-                    {waitingRoom.map((entry) => {
-                      const student = studentById[entry.studentId]
-                      if (!student) return null
-                      return (
-                        <li key={entry.studentId} className="mini-row">
-                          <span className="avatar xs" style={{ background: levelMeta.soft, color: levelMeta.color }}>{initials(student)}</span>
-                          <span className="mini-name">{student.firstName} {student.lastName}</span>
-                          <span className="level-pill xs">{entry.preferredLevel}</span>
-                          <button type="button" className="btn btn-primary btn-xs" onClick={() => handleAdmit(entry)}>Admit</button>
-                        </li>
-                      )
-                    })}
-                    {waitingRoom.length === 0 && <li className="muted small">Waiting room is empty.</li>}
-                  </ul>
+                  {!isStudent && (
+                    <>
+                      <div className="subsection-head waiting-subhead"><strong><span className="pulse-dot" /> Waiting room</strong><span className="muted small">{waitingRoom.length} queued</span></div>
+                      <ul className="mini-list">
+                        {waitingRoom.map((entry) => {
+                          const target = studentById[entry.studentId]
+                          if (!target) return null
+                          return (
+                            <li key={entry.studentId} className="mini-row">
+                              <span className="avatar xs" style={{ background: levelMeta.soft, color: levelMeta.color }}>{initials(target)}</span>
+                              <span className="mini-name">{target.firstName} {target.lastName}</span>
+                              <span className="level-pill xs">{entry.preferredLevel}</span>
+                              <button type="button" className="btn btn-primary btn-xs" onClick={() => handleAdmit(entry)}>Admit</button>
+                            </li>
+                          )
+                        })}
+                        {waitingRoom.length === 0 && <li className="muted small">Waiting room is empty.</li>}
+                      </ul>
+                    </>
+                  )}
                 </div>
               )}
 
-              {activeTab === 'response' && (
+              {effectiveTab === 'response' && (
                 <div className="poll-panel">
                   <p className="eyebrow">Quick response</p>
                   <h4>Best move for White in the current position?</h4>
@@ -321,7 +427,7 @@ export default function LiveClassroom({ classroomId }) {
                 </div>
               )}
 
-              {activeTab === 'engine' && (
+              {effectiveTab === 'engine' && (
                 <div className="engine-panel">
                   <div className="engine-eval">
                     <div className="engine-bar"><span style={{ width: '58%' }} /></div>
@@ -336,7 +442,7 @@ export default function LiveClassroom({ classroomId }) {
                 </div>
               )}
 
-              {activeTab === 'notes' && (
+              {effectiveTab === 'notes' && (
                 <div className="notes-panel">
                   <ul className="note-list compact">
                     {(classroom.notes || []).map((note) => (
@@ -354,8 +460,24 @@ export default function LiveClassroom({ classroomId }) {
                 </div>
               )}
             </div>
+
+            <div className="room-bottom-bar">
+              <label className="moves-visible-switch" title={isStudent ? 'Controlled by your coach' : 'Show or hide moves for participants'}>
+                <input
+                  type="checkbox"
+                  checked={movesVisible}
+                  disabled={isStudent}
+                  onChange={(event) => setMovesVisible(event.target.checked)}
+                />
+                <span className="moves-switch-track"><span className="moves-switch-thumb" /></span>
+                <span>Moves are visible to participants</span>
+              </label>
+              <button type="button" className="download-pgn-btn" onClick={handleDownloadPgn}>
+                Download PGN
+              </button>
+            </div>
           </section>
-        </div>
+        </aside>
       </div>
 
       {drawerOpen && (
@@ -365,7 +487,7 @@ export default function LiveClassroom({ classroomId }) {
             <div className="drawer-head">
               <div>
                 <p className="eyebrow">Classroom library</p>
-                <h3>Load games &amp; positions</h3>
+                <h3>Load Games/Positions</h3>
               </div>
               <button type="button" className="icon-btn" onClick={() => setDrawerOpen(false)} aria-label="Close drawer"><Icon name="close" size={18} /></button>
             </div>

@@ -38,6 +38,17 @@ const PATHS = {
   arrowLeft: <><path d="M19 12H5M12 19l-7-7 7-7" /></>,
   shield: <><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /></>,
   info: <><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></>,
+  skipBack: <><path d="M19 20L9 12l10-8z" /><path d="M5 4v16" /></>,
+  skipForward: <><path d="M5 4l10 8-10 8z" /><path d="M19 4v16" /></>,
+  stepBack: <><path d="M18 6l-8 6 8 6z" /><path d="M6 5v14" /></>,
+  stepForward: <><path d="M6 6l8 6-8 6z" /><path d="M18 5v14" /></>,
+  expand: <><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3" /></>,
+  palette: <><path d="M12 3a9 9 0 1 0 0 18h1.5a2.5 2.5 0 0 0 0-5H13a2 2 0 0 1 0-4h4a4 4 0 0 0 4-4c0-3-4-5-9-5z" /><circle cx="7.5" cy="11" r="1" /><circle cx="10" cy="7.5" r="1" /><circle cx="14.5" cy="7" r="1" /></>,
+  stop: <><rect x="6" y="6" width="12" height="12" rx="1.5" /></>,
+  help: <><circle cx="12" cy="12" r="9" /><path d="M9.5 9a2.5 2.5 0 1 1 4 2c-.8.6-1.5 1.1-1.5 2.2M12 17h.01" /></>,
+  smile: <><circle cx="12" cy="12" r="9" /><path d="M8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01" /></>,
+  grid: <><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /></>,
+  dot: <><circle cx="12" cy="12" r="4" fill="currentColor" stroke="none" /></>,
 }
 
 export default function Icon({ name, size = 18, className = '' }) {

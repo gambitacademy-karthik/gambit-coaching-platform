@@ -12,7 +12,8 @@ This is an **original implementation** built from scratch (not copied from Chess
 | Classrooms dashboard | `#/` | KPIs (total classes, total duration, active students), date filter, **waiting room** with Admit / Dismiss, live + completed classroom cards |
 | Create classroom | `#/classrooms/new` | Title, searchable student picker with removable chips, 4 level sessions (Beginner / Intermediate / Advanced / Master) with capacities, Public/Private, Open to all, Notify via email, Scheduled toggle |
 | Classroom details | `#/classrooms/:id` | Attended/enrolled badges, session overview, tabs: Students, Leaderboard, Classroom Materials, Notes |
-| Live classroom | `#/classrooms/:id/live` | Interactive chess board (`chess.js` legal moves, last-move highlights, flip/undo/reset/copy FEN), 4 level session tabs, **Jitsi Meet panel with Coach View / Student Locked toggle**, tabs: Moves, Chat, Leaderboard, Participants (+ waiting-room admits), Response poll, Engine, Notes, and a *Load games / positions* drawer (References, PDF, Masterbase, Studies) |
+| Live classroom | `#/classrooms/:id/live` | Light classroom workspace: interactive board (`chess.js` legal moves, coordinates outside the board, solid pieces), 4 level session tabs, playback controls (first / previous / next / last, undo, flip, clear), board tools (analyse, expand, theme, copy FEN/PGN, live position, FEN info, load positions, help, reaction, video), **Jitsi Meet panel with Popout / Size, "Start video call" and Coach View / Student Locked toggle**, tabs: Moves, Chat, Leaderboard, Participants (+ waiting-room admits), Response poll, Engine, Notes, *Load Games/Positions* drawer (References, PDF, Masterbase, Studies), **"Moves are visible to participants"** switch and **Download PGN** |
+| Student login & portal | `#/login` → `#/student` | Students sign in with their username + initial password (see Settings → *Click to Reveal*), see their live classroom and join it in a view-only board; their own progress is at `#/reports` |
 | Reports | `#/reports` | Attendance & games per student for a month / date range, attendance %, monthly trend, CSV export, print-friendly view for parents |
 | Settings | `#/settings` | Student demographics with per-student **Restrict changes** lock (and Lock all), edit modal, parent report preferences, coach account + **Logout** |
 
@@ -25,7 +26,10 @@ npm install
 npm run dev
 ```
 
-Open the printed Vite URL. Without environment variables the app runs in **demo mode**: data is seeded and persisted in `localStorage`, and any valid email + password (4+ characters) signs in. Try `coach@gambitchessacademy.com` / `gambit1234`.
+Open the printed Vite URL. Without environment variables the app runs in **demo mode**: data is seeded and persisted in `localStorage`.
+
+- **Coach demo login:** `coach@gambitchessacademy.com` / `gambit1234` (or any valid email + 4+ character password).
+- **Student demo logins:** usernames `gambit_1` … `gambit_14` (e.g. `gambit_1` = Aarav Sharma) with initial password `gambit@123` (also shown in Settings → Student demographics → *Click to Reveal*).
 
 ```sh
 npm run lint

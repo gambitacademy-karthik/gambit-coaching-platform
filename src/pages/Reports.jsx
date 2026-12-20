@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useData, useToast } from '../lib/store.jsx'
+import { useAuth, useData, useToast } from '../lib/store.jsx'
 import {
   buildCsv,
   classroomDate,
@@ -46,7 +46,9 @@ function monthLabel(key) {
 
 export default function Reports() {
   const { classrooms, students } = useData()
+  const { role, student: currentStudent } = useAuth()
   const notify = useToast()
+  const isStudent = role === 'student'
   const [range, setRange] = useState('Last 30 days')
   const [levelFilter, setLevelFilter] = useState('All')
   const [query, setQuery] = useState('')
@@ -79,10 +81,10 @@ export default function Reports() {
       })
     })
     return [...stats.values()]
-      .filter((entry) => entry.assigned > 0)
+      .filter((entry) => entry.assigned > 0 && (!isStudent || entry.student.id === currentStudent?.id))
       .map((entry) => ({ ...entry, attendancePct: entry.assigned ? Math.round((entry.attended / entry.assigned) * 100) : 0 }))
       .sort((a, b) => b.minutes - a.minutes || a.student.firstName.localeCompare(b.student.firstName))
-  }, [classroomsInRange, students])
+  }, [classroomsInRange, students, isStudent, currentStudent])
 
   const queryLower = query.trim().toLowerCase()
   const visibleRows = perStudent.filter((entry) => {
@@ -140,9 +142,13 @@ export default function Reports() {
     <div className="page reports-page">
       <header className="page-head">
         <div>
-          <p className="eyebrow">Reports · parent reference</p>
-          <h1>Attendance &amp; games report</h1>
-          <p className="page-sub">How many hours and games each student completed in the selected period — ready to share with parents.</p>
+          <p className="eyebrow">{isStudent ? 'My progress' : 'Reports · parent reference'}</p>
+          <h1>{isStudent ? 'My attendance & games' : 'Attendance & games report'}</h1>
+          <p className="page-sub">
+            {isStudent
+              ? 'Your coaching hours, games played and attendance for the selected period.'
+              : 'How many hours and games each student completed in the selected period — ready to share with parents.'}
+          </p>
         </div>
         <div className="head-actions">
           <button type="button" className="btn btn-outline" onClick={() => window.print()}><Icon name="print" size={16} /> Print report</button>

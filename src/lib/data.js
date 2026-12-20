@@ -7,8 +7,9 @@ export const LEVEL_META = {
   Master: { color: '#a78bfa', soft: 'rgba(167,139,250,0.16)', blurb: 'Tournament preparation, deep analysis and repertoire' },
 }
 
-export const STORAGE_KEY = 'gambit_coaching_platform_v1'
+export const STORAGE_KEY = 'gambit_coaching_platform_v2'
 export const SESSION_KEY = 'gambit_coaching_session'
+export const INITIAL_STUDENT_PASSWORD = 'gambit@123'
 
 function daysAgoIso(days, hour = 17, minute = 0) {
   const date = new Date()
@@ -48,7 +49,7 @@ function buildClassroom(classIndex, spec, students) {
     }
     enrolled.forEach((studentId, studentIndex) => {
       const attended = spec.status === 'live'
-        ? (studentIndex + classIndex) % 3 !== 0
+        ? true
         : (studentIndex + classIndex) % 6 !== 1
       const minutes = attended ? Math.max(20, spec.durationMin - ((studentIndex + classIndex) % 3) * 10) : 0
       const games = attended ? 1 + ((studentIndex + classIndex * 2) % 4) : 0
@@ -79,7 +80,11 @@ function buildClassroom(classIndex, spec, students) {
 }
 
 export function createSeedState() {
-  const students = SEED_STUDENTS.map((student) => ({ ...student }))
+  const students = SEED_STUDENTS.map((student, index) => ({
+    ...student,
+    username: `gambit_${index + 1}`,
+    password: INITIAL_STUDENT_PASSWORD,
+  }))
   const classrooms = [
     buildClassroom(0, {
       id: 'cls-live-tactics',
@@ -110,7 +115,7 @@ export function createSeedState() {
   ]
 
   return {
-    version: 1,
+    version: 2,
     coach: { name: 'Coach Karthik', email: 'coach@gambitchessacademy.com' },
     students,
     classrooms,
@@ -132,7 +137,7 @@ export function loadState() {
     const raw = localStorage.getItem(STORAGE_KEY)
     if (raw) {
       const parsed = JSON.parse(raw)
-      if (parsed && parsed.version === 1 && Array.isArray(parsed.students) && Array.isArray(parsed.classrooms)) {
+      if (parsed && parsed.version === 2 && Array.isArray(parsed.students) && Array.isArray(parsed.classrooms)) {
         return parsed
       }
     }
