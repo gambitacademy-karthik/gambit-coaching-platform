@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { navigate, useData, useToast } from '../lib/store.jsx'
-import { initials, LEVEL_META, LEVELS } from '../lib/data.js'
+import { CLASS_TYPE_META, initials, LEVEL_META, LEVELS } from '../lib/data.js'
 import Icon from '../components/Icons.jsx'
 
 function defaultSchedule() {
@@ -29,38 +29,71 @@ export default function CreateClassroom() {
   const notify = useToast()
   const [title, setTitle] = useState('')
   const [selectedIds, setSelectedIds] = useState([])
+  const [assignments, setAssignments] = useState({})
+  const [selectedLevels, setSelectedLevels] = useState([])
   const [search, setSearch] = useState('')
-  const [capacities, setCapacities] = useState({ Beginner: 15, Intermediate: 15, Advanced: 15, Master: 15 })
-  const [visibility, setVisibility] = useState('public')
-  const [openToAll, setOpenToAll] = useState(true)
-  const [notifyByEmail, setNotifyByEmail] = useState(true)
+  const [capacities, setCapacities] = useState(() => Object.fromEntries(LEVELS.map((level) => [level, 15])))
+  const [visibility, setVisibility] = useState('private')
+  const [openToAll, setOpenToAll] = useState(false)
+  const [notifyByEmail, setNotifyByEmail] = useState(false)
   const [scheduled, setScheduled] = useState(false)
   const [scheduledAt, setScheduledAt] = useState(defaultSchedule)
   const [error, setError] = useState('')
 
-  const selected = useMemo(() => students.filter((student) => selectedIds.includes(student.id)), [students, selectedIds])
+  // Only active students can be added to a classroom.
+  const activeStudents = useMemo(() => students.filter((student) => student.active !== false), [students])
+  const selected = useMemo(() => activeStudents.filter((student) => selectedIds.includes(student.id)), [activeStudents, selectedIds])
   const available = useMemo(() => {
     const query = search.trim().toLowerCase()
-    return students.filter((student) => {
+    return activeStudents.filter((student) => {
       if (selectedIds.includes(student.id)) return false
       if (!query) return true
-      return `${student.firstName} ${student.lastName} ${student.level}`.toLowerCase().includes(query)
+      const assigned = assignments[student.id] || ''
+      return `${student.firstName} ${student.lastName} ${assigned} ${student.classType || ''}`.toLowerCase().includes(query)
     })
-  }, [students, selectedIds, search])
+  }, [activeStudents, selectedIds, search, assignments])
+
+  const levelOf = (student) => assignments[student.id] || ''
 
   const countsByLevel = useMemo(() => {
     const counts = Object.fromEntries(LEVELS.map((level) => [level, 0]))
-    selected.forEach((student) => { counts[student.level] += 1 })
+    activeStudents.forEach((student) => {
+      if (!selectedIds.includes(student.id)) return
+      const level = assignments[student.id]
+      if (level && counts[level] !== undefined) counts[level] += 1
+    })
     return counts
-  }, [selected])
+  }, [activeStudents, selectedIds, assignments])
 
-  function addStudent(studentId) {
-    setSelectedIds((current) => (current.includes(studentId) ? current : [...current, studentId]))
+  function includeLevel(level) {
+    setSelectedLevels((current) => (current.includes(level) ? current : [...current, level]))
+  }
+
+  function toggleLevel(level) {
+    setSelectedLevels((current) => (current.includes(level) ? current.filter((item) => item !== level) : [...current, level]))
+    setError('')
+  }
+
+  function addStudent(student) {
+    setSelectedIds((current) => (current.includes(student.id) ? current : [...current, student.id]))
+    setAssignments((current) => (student.id in current ? current : { ...current, [student.id]: '' }))
     setError('')
   }
 
   function removeStudent(studentId) {
     setSelectedIds((current) => current.filter((id) => id !== studentId))
+    setAssignments((current) => {
+      const next = { ...current }
+      delete next[studentId]
+      return next
+    })
+  }
+
+  // Coach can move a student to another classroom group when they were pushed into the wrong one.
+  function changeAssignment(studentId, level) {
+    setAssignments((current) => ({ ...current, [studentId]: level }))
+    if (level) includeLevel(level)
+    setError('')
   }
 
   function handleSubmit(event) {
@@ -69,13 +102,33 @@ export default function CreateClassroom() {
       setError('Give the classroom a title so students recognise it.')
       return
     }
+    if (selectedLevels.length === 0) {
+      setError('Select at least one classroom (Classroom-1 to Classroom-4) to run.')
+      return
+    }
     if (selected.length === 0) {
       setError('Select at least one student for the classroom.')
       return
     }
+    const unassigned = selected.filter((student) => !levelOf(student))
+    if (unassigned.length > 0) {
+      const names = unassigned.map((student) => `${student.firstName} ${student.lastName}`).join(', ')
+      setError(`Choose a classroom for ${names} before starting the classroom.`)
+      return
+    }
+    const missing = LEVELS.filter((level) => countsByLevel[level] > 0 && !selectedLevels.includes(level))
+    if (missing.length > 0) {
+      const names = missing.map((level) => `${level} has ${countsByLevel[level]} student${countsByLevel[level] === 1 ? '' : 's'}`).join(', ')
+      setError(`${names}. Tick ${missing.length > 1 ? 'those classrooms' : 'that classroom'} to run it or move the student${missing.length > 1 ? 's' : ''} to a classroom that is running.`)
+      return
+    }
+    const orderedLevels = LEVELS.filter((level) => selectedLevels.includes(level))
+    const cleanedAssignments = Object.fromEntries(selected.map((student) => [student.id, levelOf(student)]))
     const id = createClassroom({
       title,
-      studentIds: selectedIds,
+      studentIds: selected.map((student) => student.id),
+      assignments: cleanedAssignments,
+      levels: orderedLevels,
       capacities,
       visibility,
       openToAll,
@@ -83,7 +136,7 @@ export default function CreateClassroom() {
       scheduled,
       scheduledAt,
     })
-    notify(scheduled ? 'Classroom scheduled.' : 'Classroom started — opening the live room.', 'success')
+    notify(scheduled ? 'Classroom scheduled.' : 'Classroom started ? opening the live room.', 'success')
     navigate(scheduled ? `/classrooms/${id}` : `/classrooms/${id}/live`)
   }
 
@@ -97,7 +150,7 @@ export default function CreateClassroom() {
         <div>
           <p className="eyebrow">New classroom</p>
           <h1>Create a classroom</h1>
-          <p className="page-sub">Pick students and four level sessions start together. You can add more students from the waiting room later.</p>
+          <p className="page-sub">Pick active students, choose which classroom groups run, and assign each student to a classroom yourself.</p>
         </div>
       </header>
 
@@ -117,16 +170,28 @@ export default function CreateClassroom() {
           <div className="form-section">
             <div className="section-head compact">
               <h3>Students</h3>
-              <span className="muted small">{selected.length} selected</span>
+              <span className="muted small">{selected.length} selected ? active students only</span>
             </div>
             <div className="chip-box" aria-label="Selected students">
-              {selected.length === 0 && <span className="muted small">No students selected yet — pick them from the list below.</span>}
+              {selected.length === 0 && <span className="muted small">No students selected yet ? pick them from the list below.</span>}
               {selected.map((student) => {
-                const meta = LEVEL_META[student.level]
+                const assigned = levelOf(student)
+                const meta = LEVEL_META[assigned] || { soft: 'rgba(100,116,139,0.15)', color: '#64748b' }
                 return (
                   <span key={student.id} className="student-chip">
                     <span className="chip-avatar" style={{ background: meta.soft, color: meta.color }}>{initials(student)}</span>
                     {student.firstName} {student.lastName}
+                    <select
+                      className="chip-level-select"
+                      aria-label={`Classroom for ${student.firstName} ${student.lastName}`}
+                      value={assigned}
+                      onChange={(event) => changeAssignment(student.id, event.target.value)}
+                    >
+                      <option value="">Select classroom</option>
+                      {LEVELS.map((level) => (
+                        <option key={level} value={level}>{level}</option>
+                      ))}
+                    </select>
                     <button type="button" onClick={() => removeStudent(student.id)} aria-label={`Remove ${student.firstName}`}><Icon name="close" size={13} /></button>
                   </span>
                 )
@@ -136,20 +201,20 @@ export default function CreateClassroom() {
               <Icon name="search" size={16} />
               <input
                 type="search"
-                placeholder="Search students by name or level…"
+                placeholder="Search active students by name or class type?"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
               />
             </label>
             <div className="student-pick-list">
-              {available.length === 0 && <p className="muted small">No more students match.</p>}
+              {available.length === 0 && <p className="muted small">No more active students match.</p>}
               {available.map((student) => {
-                const meta = LEVEL_META[student.level]
+                const meta = CLASS_TYPE_META[student.classType] || { soft: 'rgba(100,116,139,0.15)', color: '#64748b' }
                 return (
-                  <button key={student.id} type="button" className="student-pick-row" onClick={() => addStudent(student.id)}>
+                  <button key={student.id} type="button" className="student-pick-row" onClick={() => addStudent(student)}>
                     <span className="avatar sm" style={{ background: meta.soft, color: meta.color }}>{initials(student)}</span>
                     <span className="student-pick-name">{student.firstName} {student.lastName}</span>
-                    <span className="level-pill" style={{ background: meta.soft, color: meta.color }}>{student.level}</span>
+                    <span className="level-pill" style={{ background: meta.soft, color: meta.color }}>{student.classType || 'No class type'}</span>
                     <Icon name="plus" size={15} />
                   </button>
                 )
@@ -159,15 +224,27 @@ export default function CreateClassroom() {
 
           <div className="form-section">
             <div className="section-head compact">
-              <h3>Level sessions</h3>
-              <span className="muted small">All 4 run in parallel</span>
+              <h3>Classroom sessions</h3>
+              <span className="muted small">{selectedLevels.length} of {LEVELS.length} selected ? you choose</span>
             </div>
             <div className="session-config-grid">
               {LEVELS.map((level) => {
                 const meta = LEVEL_META[level]
+                const included = selectedLevels.includes(level)
+                const stranded = !included && countsByLevel[level] > 0
                 return (
-                  <div key={level} className="session-config" style={{ borderColor: meta.color }}>
-                    <span className="level-pill" style={{ background: meta.soft, color: meta.color }}>{level}</span>
+                  <div key={level} className={`session-config${included ? '' : ' is-off'}${stranded ? ' is-stranded' : ''}`} style={{ borderColor: included ? meta.color : undefined }}>
+                    <div className="session-config-top">
+                      <input
+                        type="checkbox"
+                        className="session-toggle"
+                        checked={included}
+                        onChange={() => toggleLevel(level)}
+                        aria-label={`Run ${level} in this classroom`}
+                      />
+                      <span className="level-pill" style={{ background: meta.soft, color: meta.color }}>{level}</span>
+                      <span className="session-state">{included ? 'Running' : stranded ? 'Not running ? move students' : 'Not included'}</span>
+                    </div>
                     <small className="muted">{meta.blurb}</small>
                     <div className="session-config-meta">
                       <span>{countsByLevel[level]} student{countsByLevel[level] === 1 ? '' : 's'}</span>
@@ -177,6 +254,7 @@ export default function CreateClassroom() {
                           type="number"
                           min="1"
                           max="40"
+                          disabled={!included}
                           value={capacities[level]}
                           onChange={(event) => setCapacities((current) => ({ ...current, [level]: Math.max(1, Number(event.target.value) || 1) }))}
                         />
@@ -194,8 +272,8 @@ export default function CreateClassroom() {
               <label className="field">
                 <span>Visibility</span>
                 <select value={visibility} onChange={(event) => setVisibility(event.target.value)}>
-                  <option value="public">Public — show on academy board</option>
-                  <option value="private">Private — invited students only</option>
+                  <option value="private">Private ? invited students only</option>
+                  <option value="public">Public ? show on academy board</option>
                 </select>
               </label>
               {scheduled && (
@@ -232,12 +310,13 @@ export default function CreateClassroom() {
               <circle cx="70" cy="110" r="3" fill="#64748b" />
               <circle cx="196" cy="58" r="3" fill="#64748b" />
             </svg>
-            <h3>One classroom, four levels.</h3>
-            <p>Beginner, Intermediate, Advanced and Master sessions open together, each with its own board, Jitsi room and attendance list.</p>
+            <h3>One classroom, up to four classroom groups.</h3>
+            <p>Tick only the classroom groups you want to open ? each selected group gets its own board, Jitsi room and attendance list. Each added student starts with no classroom selected - use the dropdown on their chip to choose one.</p>
           </div>
           <div className="card mini-summary">
             <h4>Session preview</h4>
-            {LEVELS.map((level) => {
+            {selectedLevels.length === 0 && <p className="muted small">No classroom selected yet.</p>}
+            {LEVELS.filter((level) => selectedLevels.includes(level)).map((level) => {
               const meta = LEVEL_META[level]
               return (
                 <div key={level} className="summary-row">

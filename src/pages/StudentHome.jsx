@@ -1,11 +1,11 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import { navigate, useAuth, useData } from '../lib/store.jsx'
-import { classroomDate, formatDate, formatDateTime, formatDuration, formatHours, LEVEL_META } from '../lib/data.js'
+import { classroomDate, formatDate, formatDateTime, formatDuration, formatHours, LEVELS, LEVEL_META } from '../lib/data.js'
 import Icon from '../components/Icons.jsx'
 
 export default function StudentHome() {
   const { student } = useAuth()
-  const { classrooms } = useData()
+  const { classrooms, joinRequests, joinLiveClassroom } = useData()
 
   const myClassrooms = useMemo(() => {
     if (!student) return []
@@ -18,10 +18,20 @@ export default function StudentHome() {
       })
   }, [classrooms, student])
 
+  const liveClassroom = myClassrooms.find((classroom) => classroom.status === 'live')
+  const openClassroom = classrooms.find((classroom) => classroom.status === 'live')
+  const studentLevel = LEVELS.includes(student?.level) ? student.level : LEVELS[0]
+  const awaitingAdmission = Boolean(openClassroom && joinRequests[openClassroom.id])
+  // Public ("open to all") classes put the student straight into the coach's waiting room.
+  useEffect(() => {
+    if (!student || !openClassroom || liveClassroom) return
+    if (!openClassroom.openToAll || joinRequests[openClassroom.id]) return
+    joinLiveClassroom(openClassroom.id, studentLevel)
+  }, [student, openClassroom, liveClassroom, joinRequests, joinLiveClassroom, studentLevel])
+
   if (!student) return null
 
   const meta = LEVEL_META[student.level] || {}
-  const liveClassroom = myClassrooms.find((classroom) => classroom.status === 'live')
   const attendedRows = myClassrooms.map((classroom) => classroom.attendance?.[student.id]).filter((row) => row?.attended)
   const totalMinutes = attendedRows.reduce((sum, row) => sum + (row.minutes || 0), 0)
   const totalGames = attendedRows.reduce((sum, row) => sum + (row.games || 0), 0)
@@ -30,11 +40,11 @@ export default function StudentHome() {
     <div className="page student-page">
       <header className="page-head">
         <div>
-          <p className="eyebrow">Student portal</p>
+          <p className="eyebrow">Student Online Classroom</p>
           <h1>My classroom</h1>
           <p className="page-sub">Welcome, {student.firstName} {student.lastName}. Your coach will admit you from the waiting room when class begins.</p>
         </div>
-        <span className="level-pill" style={{ background: meta.soft, color: meta.color }}>{student.level} level</span>
+        <span className="level-pill" style={{ background: meta.soft, color: meta.color }}>{student.level ? `${student.level} group` : 'Student'}</span>
       </header>
 
       <section className="kpi-grid" aria-label="My progress">
@@ -50,18 +60,43 @@ export default function StudentHome() {
               <span className="status-badge live"><span className="pulse-dot" /> Live now</span>
               <h2>{liveClassroom.title}</h2>
               <p className="muted">
-                <Icon name="calendar" size={14} /> {formatDateTime(classroomDate(liveClassroom))} · <Icon name="clock" size={14} /> {formatDuration(liveClassroom.durationMin)} · {student.level} session
+                <Icon name="calendar" size={14} /> {formatDateTime(classroomDate(liveClassroom))} · <Icon name="clock" size={14} /> {formatDuration(liveClassroom.durationMin)} · {liveClassroom.attendance?.[student.id]?.level || studentLevel} session
               </p>
             </div>
             <button type="button" className="btn btn-primary btn-lg" onClick={() => navigate(`/classrooms/${liveClassroom.id}/live`)}>
               <Icon name="play" size={17} /> Join live classroom
             </button>
           </>
+        ) : openClassroom ? (
+          <>
+            <div>
+              <span className="status-badge live"><span className="pulse-dot" /> Live now</span>
+              <h2>{openClassroom.title}</h2>
+              <p className="muted">
+                <Icon name="calendar" size={14} /> {formatDateTime(classroomDate(openClassroom))} · <Icon name="clock" size={14} /> {formatDuration(openClassroom.durationMin)} · {studentLevel} session
+              </p>
+              <p className="muted small">
+                {awaitingAdmission
+                  ? 'You are in the waiting room — your coach has been notified and you will join automatically once admitted.'
+                  : openClassroom.openToAll
+                    ? 'This class is open to all — joining the waiting room…'
+                    : 'This class is private. Ask your coach to admit you to the classroom.'}
+              </p>
+            </div>
+            <button
+              type="button"
+              className="btn btn-primary btn-lg"
+              disabled={awaitingAdmission}
+              onClick={() => joinLiveClassroom(openClassroom.id, studentLevel)}
+            >
+              <Icon name="play" size={17} /> {awaitingAdmission ? 'Waiting for coach to admit you…' : openClassroom.openToAll ? 'Join waiting room' : 'Ask to join class'}
+            </button>
+          </>
         ) : (
           <div>
             <span className="status-badge"><Icon name="clock" size={13} /> Waiting for coach</span>
             <h2>No live classroom right now</h2>
-            <p className="muted">You are in the waiting room. Keep this page open — your coach will admit you when the next session starts.</p>
+            <p className="muted">Keep this page open — as soon as your coach starts a class you will be alerted here and can join the waiting room.</p>
           </div>
         )}
       </section>
@@ -90,7 +125,7 @@ export default function StudentHome() {
                   <span className="level-mini" style={{ background: meta.soft, color: meta.color }}>{row?.games || 0} games</span>
                 </div>
                 <div className="class-card-foot">
-                  <span className="muted small">{student.level} session</span>
+                  <span className="muted small">{row?.level || studentLevel} session</span>
                   <button type="button" className={`btn ${isLive ? 'btn-primary' : 'btn-outline'} btn-sm`} onClick={() => navigate(`/classrooms/${classroom.id}/live`)}>
                     {isLive ? 'Join class' : 'Review board'}
                   </button>

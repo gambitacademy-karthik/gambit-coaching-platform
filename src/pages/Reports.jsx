@@ -165,8 +165,8 @@ export default function Reports() {
         </label>
         <label className="select-wrap">
           <Icon name="users" size={16} />
-          <select value={levelFilter} onChange={(event) => setLevelFilter(event.target.value)} aria-label="Filter by level">
-            <option value="All">All levels</option>
+          <select value={levelFilter} onChange={(event) => setLevelFilter(event.target.value)} aria-label="Filter by classroom">
+            <option value="All">All classrooms</option>
             {LEVELS.map((level) => <option key={level} value={level}>{level}</option>)}
           </select>
         </label>
@@ -179,7 +179,7 @@ export default function Reports() {
 
       <section className="kpi-grid four" aria-label="Report summary">
         <article className="kpi-card amber"><div className="kpi-icon"><Icon name="clock" size={20} /></div><div><p>Coaching hours</p><strong>{formatHours(kpis.totalMinutes)}</strong><span>{kpis.sessions} sessions</span></div></article>
-        <article className="kpi-card blue"><div className="kpi-icon"><Icon name="trophy" size={20} /></div><div><p>Games played</p><strong>{kpis.totalGames}</strong><span>Across all levels</span></div></article>
+        <article className="kpi-card blue"><div className="kpi-icon"><Icon name="trophy" size={20} /></div><div><p>Games played</p><strong>{kpis.totalGames}</strong><span>Across all classrooms</span></div></article>
         <article className="kpi-card green"><div className="kpi-icon"><Icon name="check" size={20} /></div><div><p>Avg attendance</p><strong>{kpis.avgAttendance}%</strong><span>Of assigned classes</span></div></article>
         <article className="kpi-card violet"><div className="kpi-icon"><Icon name="users" size={20} /></div><div><p>Students tracked</p><strong>{kpis.tracked}</strong><span>With classes in period</span></div></article>
       </section>
@@ -193,7 +193,7 @@ export default function Reports() {
           <div className="table-scroll">
             <table className="data-table">
               <thead>
-                <tr><th>Student</th><th>Level</th><th>Classes</th><th>Hours</th><th>Games</th><th>Attendance</th></tr>
+                <tr><th>Student</th><th>Classroom</th><th>Classes</th><th>Hours</th><th>Games</th><th>Attendance</th></tr>
               </thead>
               <tbody>
                 {visibleRows.map((entry) => {

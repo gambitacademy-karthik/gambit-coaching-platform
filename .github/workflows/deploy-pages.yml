@@ -31,10 +31,22 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Build site
+      - name: Check out shared libraries
+        uses: actions/checkout@v4
+        with:
+          repository: gambitacademy-karthik/students-portal
+          sparse-checkout: |
+            Shared Libraries/online-class-chess-board
+            Shared Libraries/engine
+          path: .shared/students-portal
+
+      - name: Build both online classrooms
+        # Coach Online Classroom   → "Coach Online Classroom/"   → staged as dist/coach-online-classroom/
+        # Student Online Classroom → "Student Online Classroom/" → staged as dist/student-online-classroom/
+        # Landing page             → dist/index.html
         run: npm run build
         env:
-          VITE_BASE_PATH: /gambit-coaching-platform/
+          GAMBIT_SHARED_LIBRARIES_DIR: .shared/students-portal/Shared Libraries
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5

@@ -11,3 +11,6 @@ logs
 .vscode/*
 !.vscode/extensions.json
 supabase/.temp/
+# Built online classrooms (one folder per portal)
+/Coach Online Classroom
+/Student Online Classroom

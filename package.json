@@ -4,9 +4,13 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
-    "preview": "vite preview",
+    "dev:coach": "vite --mode coach --port 4173 --strictPort",
+    "dev:student": "vite --mode student --port 5173 --strictPort",
+    "build": "node scripts/clean-dist.mjs && npm run build:coach && npm run build:student && node scripts/write-landing.mjs",
+    "build:coach": "vite build --mode coach",
+    "build:student": "vite build --mode student",
+    "preview:coach": "vite preview --mode coach --host 127.0.0.1 --port 4173 --strictPort",
+    "preview:student": "vite preview --mode student --host 127.0.0.1 --port 5173 --strictPort",
     "lint": "oxlint"
   },
   "dependencies": {

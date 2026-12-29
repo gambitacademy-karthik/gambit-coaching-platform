@@ -155,16 +155,17 @@ export default function Dashboard() {
           <ul className="waiting-list">
             {waitingRoom.map((entry) => {
               const student = studentById[entry.studentId]
-              if (!student) return null
-              const meta = LEVEL_META[student.level] || {}
+              const level = entry.preferredLevel || student?.level || LEVELS[0]
+              const meta = LEVEL_META[level] || {}
+              const displayName = student ? `${student.firstName} ${student.lastName}` : entry.name || entry.studentId
               return (
                 <li key={entry.studentId} className="waiting-row">
-                  <span className="avatar" style={{ background: meta.soft, color: meta.color }}>{initials(student)}</span>
+                  <span className="avatar" style={{ background: meta.soft, color: meta.color }}>{initials(student || { firstName: entry.name || 'Student', lastName: '' })}</span>
                   <div className="waiting-info">
-                    <strong>{student.firstName} {student.lastName}</strong>
-                    <span className="muted small">Waiting {formatTimeAgo(entry.since)} · prefers 1-to-1 help</span>
+                    <strong>{displayName}</strong>
+                    <span className="muted small">Waiting {formatTimeAgo(entry.since)} · asked to join the live class</span>
                   </div>
-                  <span className="level-pill" style={{ background: meta.soft, color: meta.color }}>{entry.preferredLevel || student.level}</span>
+                  <span className="level-pill" style={{ background: meta.soft, color: meta.color }}>{level}</span>
                   <div className="waiting-actions">
                     <button type="button" className="btn btn-primary btn-sm" onClick={() => handleAdmit(entry)}>
                       <Icon name="play" size={14} /> Admit to class
@@ -211,12 +212,13 @@ export default function Dashboard() {
 
                   <div className="level-chip-row">
                     {LEVELS.map((level) => {
-                      const session = classroom.sessions[level]
+                      const session = classroom.sessions?.[level]
+                      if (!session) return null
                       const meta = LEVEL_META[level]
                       const count = session.studentIds.length
                       return (
                         <span key={level} className="level-mini" style={{ background: meta.soft, color: meta.color }} title={`${level}: ${count} enrolled`}>
-                          {level.slice(0, 3)} · {count}
+                          {level.replace('Classroom-', 'C')} · {count}
                         </span>
                       )
                     })}

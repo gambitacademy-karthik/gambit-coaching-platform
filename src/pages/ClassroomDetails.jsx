@@ -21,7 +21,7 @@ const TABS = [
 ]
 
 export default function ClassroomDetails({ classroomId }) {
-  const { classrooms, students, addNote, addMaterial } = useData()
+  const { classrooms, students, addNote, addMaterial, reassignStudent } = useData()
   const notify = useToast()
   const classroom = classrooms.find((item) => item.id === classroomId)
   const [tab, setTab] = useState('students')
@@ -60,6 +60,16 @@ export default function ClassroomDetails({ classroomId }) {
   const enrolled = enrolledStudentIds(classroom)
   const attended = attendedCount(classroom)
   const isLive = classroom.status === 'live'
+  const availableLevels = LEVELS.filter((level) => classroom.sessions?.[level])
+
+  function handleReassign(row, nextLevel) {
+    if (nextLevel === row.level) return
+    if (reassignStudent(classroom.id, row.studentId, nextLevel)) {
+      notify(`${row.student.firstName} ${row.student.lastName} moved to ${nextLevel}.`, 'success')
+    } else {
+      notify('That classroom group is not part of this classroom.', 'error')
+    }
+  }
 
   function submitNote(event) {
     event.preventDefault()
@@ -106,9 +116,10 @@ export default function ClassroomDetails({ classroomId }) {
         )}
       </header>
 
-      <section className="session-overview-grid" aria-label="Level sessions">
+      <section className="session-overview-grid" aria-label="Classroom sessions">
         {LEVELS.map((level) => {
-          const session = classroom.sessions[level]
+          const session = classroom.sessions?.[level]
+          if (!session) return null
           const meta = LEVEL_META[level]
           const levelRows = rows.filter((row) => row.level === level)
           const levelAttended = levelRows.filter((row) => row.attended).length
@@ -145,16 +156,16 @@ export default function ClassroomDetails({ classroomId }) {
           <div className="table-toolbar">
             <h3>Attended students</h3>
             <label className="select-wrap sm">
-              <select value={levelFilter} onChange={(event) => setLevelFilter(event.target.value)} aria-label="Filter by level">
-                <option value="All">All levels</option>
-                {LEVELS.map((level) => <option key={level} value={level}>{level}</option>)}
+              <select value={levelFilter} onChange={(event) => setLevelFilter(event.target.value)} aria-label="Filter by classroom">
+                <option value="All">All classrooms</option>
+                {availableLevels.map((level) => <option key={level} value={level}>{level}</option>)}
               </select>
             </label>
           </div>
           <div className="table-scroll">
             <table className="data-table">
               <thead>
-                <tr><th>Student</th><th>Level</th><th>Attendance</th><th>Time</th><th>Games</th></tr>
+                <tr><th>Student</th><th>Classroom</th><th>Attendance</th><th>Time</th><th>Games</th></tr>
               </thead>
               <tbody>
                 {filteredRows.map((row) => {
@@ -167,7 +178,22 @@ export default function ClassroomDetails({ classroomId }) {
                           {row.student.firstName} {row.student.lastName}
                         </span>
                       </td>
-                      <td><span className="level-pill" style={{ background: meta.soft, color: meta.color }}>{row.level}</span></td>
+                      <td>
+                        {availableLevels.length > 1 ? (
+                          <select
+                            className="level-reassign"
+                            style={{ background: meta.soft, color: meta.color }}
+                            aria-label={`Classroom for ${row.student.firstName} ${row.student.lastName}`}
+                            title="Move this student to another classroom"
+                            value={row.level}
+                            onChange={(event) => handleReassign(row, event.target.value)}
+                          >
+                            {availableLevels.map((level) => <option key={level} value={level}>{level}</option>)}
+                          </select>
+                        ) : (
+                          <span className="level-pill" style={{ background: meta.soft, color: meta.color }}>{row.level}</span>
+                        )}
+                      </td>
                       <td><span className={`status-pill ${row.attended ? 'yes' : 'no'}`}>{row.attended ? 'Attended' : 'Absent'}</span></td>
                       <td>{formatDuration(row.minutes)}</td>
                       <td>{row.games}</td>
@@ -188,7 +214,7 @@ export default function ClassroomDetails({ classroomId }) {
           <div className="table-toolbar"><h3>Leaderboard</h3><span className="muted small">Ranked by games played, then time</span></div>
           <div className="table-scroll">
             <table className="data-table">
-              <thead><tr><th>#</th><th>Student</th><th>Level</th><th>Games</th><th>Time</th></tr></thead>
+              <thead><tr><th>#</th><th>Student</th><th>Classroom</th><th>Games</th><th>Time</th></tr></thead>
               <tbody>
                 {leaderboard.slice(0, 10).map((row, index) => {
                   const meta = LEVEL_META[row.level]

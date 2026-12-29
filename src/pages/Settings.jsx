@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useAuth, useData, useToast } from '../lib/store.jsx'
-import { INITIAL_STUDENT_PASSWORD, initials, LEVEL_META, LEVELS } from '../lib/data.js'
+import { CLASS_TYPES, CLASS_TYPE_META, INITIAL_STUDENT_PASSWORD, initials } from '../lib/data.js'
+import { isSupabaseConfigured } from '../lib/supabase.js'
 import Icon from '../components/Icons.jsx'
 
 function LockSwitch({ locked, onChange, label }) {
@@ -15,10 +16,11 @@ function LockSwitch({ locked, onChange, label }) {
 
 export default function Settings() {
   const { coach, logout } = useAuth()
-  const { students, preferences, updateStudent, setStudentLock, updatePreferences, resetDemo } = useData()
+  const { students, preferences, updateStudent, setStudentLock, updatePreferences, resetDemo, studentsLoading, studentsError, refreshStudents } = useData()
+  const liveMode = isSupabaseConfigured
   const notify = useToast()
   const [query, setQuery] = useState('')
-  const [levelFilter, setLevelFilter] = useState('All')
+  const [classTypeFilter, setClassTypeFilter] = useState('All')
   const [editing, setEditing] = useState(null)
   const [form, setForm] = useState(null)
   const [revealPassword, setRevealPassword] = useState(false)
@@ -26,11 +28,11 @@ export default function Settings() {
   const visible = useMemo(() => {
     const search = query.trim().toLowerCase()
     return students.filter((student) => {
-      if (levelFilter !== 'All' && student.level !== levelFilter) return false
+      if (classTypeFilter !== 'All' && student.classType !== classTypeFilter) return false
       if (!search) return true
       return `${student.firstName} ${student.lastName} ${student.email} ${student.parentName} ${student.parentPhone}`.toLowerCase().includes(search)
     })
-  }, [students, query, levelFilter])
+  }, [students, query, classTypeFilter])
 
   const allLocked = students.length > 0 && students.every((student) => student.demographicsLocked)
 
@@ -52,7 +54,7 @@ export default function Settings() {
       parentName: student.parentName,
       parentPhone: student.parentPhone,
       email: student.email,
-      level: student.level,
+      classType: student.classType || '',
     })
   }
 
@@ -70,7 +72,7 @@ export default function Settings() {
       parentName: form.parentName.trim(),
       parentPhone: form.parentPhone.trim(),
       email: form.email.trim(),
-      level: form.level,
+      classType: form.classType || '',
     })
     notify(`${form.firstName}’s demographics updated.`, 'success')
     setEditing(null)
@@ -105,15 +107,31 @@ export default function Settings() {
         <div className="settings-head">
           <div>
             <h2>Student demographics</h2>
-            <p className="muted small">Restrict changes so student records stay accurate. Locked students can only be edited after you unlock them here.</p>
-            <p className="muted small student-logins-note">
-              Students sign in on the same login page with their username (e.g. <code>@{students[0]?.username || 'gambit_1'}</code>). Initial password for all accounts:{' '}
-              {revealPassword ? <strong>{INITIAL_STUDENT_PASSWORD}</strong> : <button type="button" className="text-link" onClick={() => setRevealPassword(true)}>Click to Reveal</button>}
-            </p>
+            {liveMode ? (
+              <>
+                <p className="muted small">Live list synced read-only from the academy database (<code>students</code> table). Changes to student records are managed in the main academy system.</p>
+                <p className="muted small student-logins-note">Students sign in on the same login page with their registered parent mobile number and date of birth.</p>
+                {studentsError && <p className="form-error" role="alert">Could not load students: {studentsError}</p>}
+              </>
+            ) : (
+              <>
+                <p className="muted small">Restrict changes so student records stay accurate. Locked students can only be edited after you unlock them here.</p>
+                <p className="muted small student-logins-note">
+                  Students sign in on the same login page with their username (e.g. <code>@{students[0]?.username || 'gambit_1'}</code>). Initial password for all accounts:{' '}
+                  {revealPassword ? <strong>{INITIAL_STUDENT_PASSWORD}</strong> : <button type="button" className="text-link" onClick={() => setRevealPassword(true)}>Click to Reveal</button>}
+                </p>
+              </>
+            )}
           </div>
-          <button type="button" className="btn btn-outline btn-sm" onClick={() => toggleAll(!allLocked)}>
-            <Icon name={allLocked ? 'unlock' : 'lock'} size={15} /> {allLocked ? 'Unlock all' : 'Lock all'}
-          </button>
+          {liveMode ? (
+            <button type="button" className="btn btn-outline btn-sm" onClick={() => refreshStudents()} disabled={studentsLoading}>
+              <Icon name="reset" size={15} /> {studentsLoading ? 'Refreshing…' : 'Refresh students'}
+            </button>
+          ) : (
+            <button type="button" className="btn btn-outline btn-sm" onClick={() => toggleAll(!allLocked)}>
+              <Icon name={allLocked ? 'unlock' : 'lock'} size={15} /> {allLocked ? 'Unlock all' : 'Lock all'}
+            </button>
+          )}
         </div>
 
         <div className="table-toolbar">
@@ -122,9 +140,9 @@ export default function Settings() {
             <input type="search" placeholder="Search students, parents or phone…" value={query} onChange={(event) => setQuery(event.target.value)} />
           </label>
           <label className="select-wrap sm">
-            <select value={levelFilter} onChange={(event) => setLevelFilter(event.target.value)} aria-label="Filter by level">
-              <option value="All">All levels</option>
-              {LEVELS.map((level) => <option key={level} value={level}>{level}</option>)}
+            <select value={classTypeFilter} onChange={(event) => setClassTypeFilter(event.target.value)} aria-label="Filter by class type">
+              <option value="All">All class types</option>
+              {CLASS_TYPES.map((type) => <option key={type} value={type}>{type}</option>)}
             </select>
           </label>
         </div>
@@ -132,33 +150,53 @@ export default function Settings() {
         <div className="table-scroll">
           <table className="data-table settings-table">
             <thead>
-              <tr><th>Student</th><th>Level</th><th>Date of birth</th><th>Parent / guardian</th><th>Contact</th><th>Changes</th><th /></tr>
+              <tr>
+                <th>Student</th><th>Class Type</th><th>Date of birth</th><th>Parent / guardian</th><th>Contact</th>
+                {!liveMode && <><th>Changes</th><th /></>}
+              </tr>
             </thead>
             <tbody>
               {visible.map((student) => {
-                const meta = LEVEL_META[student.level]
+                const meta = CLASS_TYPE_META[student.classType] || {}
+                const subline = liveMode
+                  ? `${student.id}${student.batch ? ` · ${student.batch}` : ''}`
+                  : `@${student.username} · ${student.email}`
                 return (
                   <tr key={student.id}>
                     <td>
                       <span className="person-cell">
                         <span className="avatar sm" style={{ background: meta.soft, color: meta.color }}>{initials(student)}</span>
-                        <span><strong>{student.firstName} {student.lastName}</strong><small className="muted block">@{student.username} · {student.email}</small></span>
+                        <span><strong>{student.firstName} {student.lastName}</strong><small className="muted block">{subline}</small></span>
                       </span>
                     </td>
-                    <td><span className="level-pill" style={{ background: meta.soft, color: meta.color }}>{student.level}</span></td>
+                    <td>
+                      {student.classType
+                        ? <span className="level-pill" style={{ background: meta.soft, color: meta.color }}>{student.classType}</span>
+                        : <span className="muted">-</span>}
+                    </td>
                     <td>{student.dob}</td>
                     <td>{student.parentName}</td>
                     <td>{student.parentPhone}</td>
-                    <td><LockSwitch locked={student.demographicsLocked} onChange={(next) => { setStudentLock(student.id, next); notify(`${student.firstName}’s changes ${next ? 'locked' : 'unlocked'}.`, next ? 'info' : 'success') }} label={`Restrict changes for ${student.firstName}`} /></td>
-                    <td>
-                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => openEdit(student)} disabled={student.demographicsLocked} title={student.demographicsLocked ? 'Unlock changes to edit' : 'Edit demographics'}>
-                        <Icon name={student.demographicsLocked ? 'lock' : 'edit'} size={15} /> Edit
-                      </button>
-                    </td>
+                    {!liveMode && (
+                      <>
+                        <td><LockSwitch locked={student.demographicsLocked} onChange={(next) => { setStudentLock(student.id, next); notify(`${student.firstName}’s changes ${next ? 'locked' : 'unlocked'}.`, next ? 'info' : 'success') }} label={`Restrict changes for ${student.firstName}`} /></td>
+                        <td>
+                          <button type="button" className="btn btn-ghost btn-sm" onClick={() => openEdit(student)} disabled={student.demographicsLocked} title={student.demographicsLocked ? 'Unlock changes to edit' : 'Edit demographics'}>
+                            <Icon name={student.demographicsLocked ? 'lock' : 'edit'} size={15} /> Edit
+                          </button>
+                        </td>
+                      </>
+                    )}
                   </tr>
                 )
               })}
-              {visible.length === 0 && <tr><td colSpan="7" className="table-empty">No students match your search.</td></tr>}
+              {visible.length === 0 && (
+                <tr>
+                  <td colSpan={liveMode ? 5 : 7} className="table-empty">
+                    {studentsLoading && liveMode ? 'Loading students from the academy database…' : 'No students match your search.'}
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
@@ -190,10 +228,16 @@ export default function Settings() {
               <span className="muted small block">{coach?.email}</span>
             </div>
           </div>
-          <p className="muted small">Demo data is stored in this browser only. Connect a Supabase project (see README) for real accounts and persistence.</p>
+          <p className="muted small">
+            {liveMode
+              ? 'Signed in with Supabase. Students are loaded live from the academy database; classrooms you create are kept in this browser.'
+              : 'Demo data is stored in this browser only. Connect a Supabase project (see README) for real accounts and persistence.'}
+          </p>
           <div className="account-actions">
             <button type="button" className="btn btn-outline" onClick={handleLogout}><Icon name="logout" size={16} /> Logout</button>
-            <button type="button" className="btn btn-ghost" onClick={handleReset}><Icon name="reset" size={16} /> Reset demo data</button>
+            {!liveMode && (
+              <button type="button" className="btn btn-ghost" onClick={handleReset}><Icon name="reset" size={16} /> Reset demo data</button>
+            )}
           </div>
         </section>
       </div>
@@ -213,9 +257,10 @@ export default function Settings() {
                 <label className="field"><span>First name</span><input type="text" value={form.firstName} onChange={(event) => setForm((current) => ({ ...current, firstName: event.target.value }))} required /></label>
                 <label className="field"><span>Last name</span><input type="text" value={form.lastName} onChange={(event) => setForm((current) => ({ ...current, lastName: event.target.value }))} required /></label>
                 <label className="field"><span>Date of birth</span><input type="date" value={form.dob} onChange={(event) => setForm((current) => ({ ...current, dob: event.target.value }))} /></label>
-                <label className="field"><span>Level</span>
-                  <select value={form.level} onChange={(event) => setForm((current) => ({ ...current, level: event.target.value }))}>
-                    {LEVELS.map((level) => <option key={level} value={level}>{level}</option>)}
+                <label className="field"><span>Class Type</span>
+                  <select value={form.classType || ''} onChange={(event) => setForm((current) => ({ ...current, classType: event.target.value }))}>
+                    <option value="">Select...</option>
+                    {CLASS_TYPES.map((type) => <option key={type} value={type}>{type}</option>)}
                   </select>
                 </label>
                 <label className="field"><span>Parent / guardian</span><input type="text" value={form.parentName} onChange={(event) => setForm((current) => ({ ...current, parentName: event.target.value }))} /></label>
