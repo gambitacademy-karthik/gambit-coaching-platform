@@ -4,6 +4,16 @@ A standalone React + Vite coaching portal for Gambit Chess Academy: run four liv
 
 This is an **original implementation** built from scratch (not copied from Chesslang or any vendor bundle).
 
+## Live website (GitHub Pages)
+
+| Page | Website address |
+| --- | --- |
+| Online classroom landing page | https://gambitacademy-karthik.github.io/gambit-coaching-platform/ |
+| **Coach Online Classroom** | https://gambitacademy-karthik.github.io/gambit-coaching-platform/coach-online-classroom/ |
+| **Student Online Classroom** | https://gambitacademy-karthik.github.io/gambit-coaching-platform/student-online-classroom/ |
+
+Repository: https://github.com/gambitacademy-karthik/gambit-coaching-platform
+
 ## What is included (MVP)
 
 | Screen | Route | What it does |
@@ -123,8 +133,8 @@ Classroom data lives in the coach's browser, so students on another device/origi
 
 `.github/workflows/deploy-pages.yml` builds **both portals** and publishes `dist` on every push to `main` (optional `workflow_dispatch`). Set the repository **Actions variables** `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` and `VITE_JITSI_DOMAIN` (Settings → Secrets and variables → Actions → Variables) so the deployed portals connect to Supabase instead of running in demo mode:
 
-- `Coach Online Classroom/` -> staged as `dist/coach-online-classroom/` -> `https://<user>.github.io/gambit-coaching-platform/coach-online-classroom/` (Vite base `/gambit-coaching-platform/coach-online-classroom/`)
-- `Student Online Classroom/` -> staged as `dist/student-online-classroom/` -> `https://<user>.github.io/gambit-coaching-platform/student-online-classroom/` (Vite base `/gambit-coaching-platform/student-online-classroom/`)
+- `Coach Online Classroom/` -> staged as `dist/coach-online-classroom/` -> https://gambitacademy-karthik.github.io/gambit-coaching-platform/coach-online-classroom/ (Vite base `/gambit-coaching-platform/coach-online-classroom/`)
+- `Student Online Classroom/` -> staged as `dist/student-online-classroom/` -> https://gambitacademy-karthik.github.io/gambit-coaching-platform/student-online-classroom/ (Vite base `/gambit-coaching-platform/student-online-classroom/`)
 - `dist/index.html` -> landing page with two cards, **Student Online Classroom** and **Coach Online Classroom** (`scripts/write-landing.mjs`)
 
 Under GitHub Actions the Vite base path is derived automatically per portal; override it with `VITE_BASE_PATH` if the repository name differs. The workflow checks out the shared `online-class-chess-board` and `engine` folders from `gambitacademy-karthik/students-portal` and points `GAMBIT_SHARED_LIBRARIES_DIR` at them. Locally the app uses `../my-react-app/Shared Libraries` by default. `scripts/clean-dist.mjs` wipes `dist/`, `Coach Online Classroom/` and `Student Online Classroom/` before each `npm run build` so old files never leak into the deploy.
