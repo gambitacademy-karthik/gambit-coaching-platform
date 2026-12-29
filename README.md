@@ -121,7 +121,7 @@ Classroom data lives in the coach's browser, so students on another device/origi
 
 ## Deploy to GitHub Pages
 
-`.github/workflows/deploy-pages.yml` builds **both portals** and publishes `dist` on every push to `main` (optional `workflow_dispatch`):
+`.github/workflows/deploy-pages.yml` builds **both portals** and publishes `dist` on every push to `main` (optional `workflow_dispatch`). Set the repository **Actions variables** `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` and `VITE_JITSI_DOMAIN` (Settings → Secrets and variables → Actions → Variables) so the deployed portals connect to Supabase instead of running in demo mode:
 
 - `Coach Online Classroom/` -> staged as `dist/coach-online-classroom/` -> `https://<user>.github.io/gambit-coaching-platform/coach-online-classroom/` (Vite base `/gambit-coaching-platform/coach-online-classroom/`)
 - `Student Online Classroom/` -> staged as `dist/student-online-classroom/` -> `https://<user>.github.io/gambit-coaching-platform/student-online-classroom/` (Vite base `/gambit-coaching-platform/student-online-classroom/`)
